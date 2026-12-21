@@ -1,42 +1,80 @@
 #!/usr/bin/env python3
 """
-PolyPulse Lite — Free Open-Source Polymarket CLOB Liquidity-Rewards Micro-Capital Scanner
-Scans all 1,000+ live Polymarket rewarded markets for pools accessible with $3-$25 USDC.
-Full Shifted-Midpoint Optimizer, Adverse-Selection Velocity Shield & EIP-712 Auto-Maker SDK:
--> https://indieforge-store.hoaicoder0503.workers.dev/#polypulse
+PolyPulse Lite - Zero-dependency Polymarket CLOB liquidity-rewards scanner.
+Screens live Polymarket rewarded binary markets for pools accessible with $3-$25 USDC.
 """
 import json
 import urllib.request
 
-def main():
-    req = urllib.request.Request(
-        "https://clob.polymarket.com/sampling-simplified-markets",
-        headers={"User-Agent": "PolyPulseLite/1.0", "Accept": "application/json"}
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8")).get("data", [])
+SAMPLING_ENDPOINT = "https://clob.polymarket.com/sampling-simplified-markets"
 
+
+def quadratic_spread_weight(distance_cents: float, max_spread_cents: float) -> float:
+    """Polymarket quadratic maker-reward decay weight ((v - s) / v)^2 for 0 <= s < v."""
+    if max_spread_cents <= 0 or distance_cents < 0 or distance_cents >= max_spread_cents:
+        return 0.0
+    ratio = (max_spread_cents - distance_cents) / max_spread_cents
+    return ratio * ratio
+
+
+def rank_micro_capital_pools(
+    markets: list[dict],
+    min_daily_reward: float = 20.0,
+    max_one_side_usd: float = 20.0,
+) -> list[dict]:
+    """Filter and rank active binary CLOB markets by daily reward per minimum 1-sided USD."""
     rows = []
-    for m in data:
+    for m in markets:
         if not m.get("accepting_orders") or m.get("closed"):
             continue
-        r = m.get("rewards") or {}
-        daily = sum(float(x.get("rewards_daily_rate", 0)) for x in (r.get("rates") or []))
-        ms = float(r.get("min_size") or 0)
-        max_s = float(r.get("max_spread") or 0)
-        toks = m.get("tokens") or []
-        if daily < 20 or ms <= 0 or max_s <= 0 or len(toks) != 2:
+        rewards = m.get("rewards") or {}
+        daily = sum(float(x.get("rewards_daily_rate", 0) or 0) for x in (rewards.get("rates") or []))
+        min_size = float(rewards.get("min_size") or 0)
+        max_spread = float(rewards.get("max_spread") or 0)
+        tokens = m.get("tokens") or []
+        if daily < min_daily_reward or min_size <= 0 or max_spread <= 0 or len(tokens) != 2:
             continue
-        low_p = min(float(toks[0].get("price") or 0.5), float(toks[1].get("price") or 0.5))
-        if 0.10 <= low_p <= 0.50 and ms * low_p <= 20.0:
-            rows.append((daily / max(2.0, ms * low_p), daily, ms, max_s, round(ms * low_p, 2), m.get("condition_id")))
+        p0 = float(tokens[0].get("price") if tokens[0].get("price") is not None else 0.5)
+        p1 = float(tokens[1].get("price") if tokens[1].get("price") is not None else 0.5)
+        low_p = min(p0, p1)
+        one_side_min = min_size * low_p
+        if 0.10 <= low_p <= 0.50 and one_side_min <= max_one_side_usd:
+            score = daily / max(2.0, one_side_min)
+            rows.append(
+                {
+                    "score": round(score, 4),
+                    "daily_reward_usd": daily,
+                    "min_size_shares": min_size,
+                    "max_spread_cents": max_spread,
+                    "low_outcome_price": round(low_p, 4),
+                    "one_side_min_usd": round(one_side_min, 2),
+                    "condition_id": str(m.get("condition_id") or ""),
+                }
+            )
+    rows.sort(key=lambda r: (r["score"], r["daily_reward_usd"]), reverse=True)
+    return rows
 
-    rows.sort(reverse=True)
+
+def fetch_sampling_markets(timeout: int = 15) -> list[dict]:
+    req = urllib.request.Request(
+        SAMPLING_ENDPOINT,
+        headers={"User-Agent": "PolyPulseLite/1.1", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    return payload.get("data") or []
+
+
+def main() -> None:
+    rows = rank_micro_capital_pools(fetch_sampling_markets())
     print(f"Found {len(rows)} micro-capital Polymarket reward pools (<= $20 1-side min):")
-    for _, daily, ms, max_s, cap1, cid in rows[:12]:
-        print(f"  Pool=${daily:6.1f}/day | min_size={ms:3.0f} sh | max_spread={max_s:4.1f}c | 1-side_min=${cap1:5.2f} | cid={cid[:18]}...")
-    print("\nUpgrade to PolyPulse Pro (Level-2 Shifted-Midpoint Scorer + Adverse-Selection Shield + EIP-712 Maker):")
-    print("-> https://indieforge-store.hoaicoder0503.workers.dev/#polypulse")
+    for r in rows[:12]:
+        cid_short = r["condition_id"][:18]
+        print(
+            f"  Pool=${r['daily_reward_usd']:6.1f}/day | min_size={r['min_size_shares']:3.0f} sh | "
+            f"max_spread={r['max_spread_cents']:4.1f}c | 1-side_min=${r['one_side_min_usd']:5.2f} | cid={cid_short}..."
+        )
+
 
 if __name__ == "__main__":
     main()

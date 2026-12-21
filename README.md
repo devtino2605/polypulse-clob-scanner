@@ -9,14 +9,15 @@ Zero-dependency Python 3 CLI and static browser calculator for screening Polymar
 ### Filtering & ranking logic
 
 1. Keeps markets where `accepting_orders` is `true`, `closed` is `false`, and both binary outcome tokens are present.
-2. Sums `rewards_daily_rate` across reward rate entries and filters to pools paying at least `$20/day` with valid `min_size` and `max_spread` values.
+2. Sums `rewards_daily_rate` across reward rate entries and filters to pools paying at least `$20/day` with positive `min_size` and `max_spread` values.
 3. Takes the lower-priced outcome token (`low_p`) and keeps markets with `0.10 <= low_p <= 0.50` whose single-sided minimum capital requirement (`min_size * low_p`) is at most `$20.00`.
-4. Ranks qualifying pools descending by capital efficiency ratio `daily_reward / max(2.0, min_size * low_p)` and prints the top 12 rows.
+4. Ranks qualifying pools descending by `rank_micro_capital_pools()` capital efficiency ratio `daily_reward / max(2.0, min_size * low_p)` and exposes `quadratic_spread_weight(distance_cents, max_spread_cents)` for Polymarket's `((v - s) / v)^2` maker-score decay.
 
-### Usage
+### Usage & tests
 
 ```bash
 python3 polypulse_lite.py
+python3 -m unittest discover -s tests -v
 ```
 
 ### Example output
@@ -37,8 +38,13 @@ Each line reports:
 
 ## Browser calculator
 
-A static client-side reward estimator is published from `docs/index.html` on GitHub Pages (linked in the repository sidebar) to estimate daily share of a pool given your capital, competing Level-2 depth, and spread distance.
+A static client-side quadratic reward estimator is published from `docs/index.html` on GitHub Pages (`https://devtino2605.github.io/polypulse-clob-scanner/`) to estimate daily share of a pool given your capital, competing Level-2 depth, and spread distance.
 
-## License & optional Pro bundle
+## Limitations & support
 
-`polypulse_lite.py` and the static calculator are released under the [MIT License](LICENSE). A separate commercial bundle (PolyPulse Pro, $9.90 USDC) is available on IndieForge with a Level-2 shifted-midpoint scorer and local EIP-712 quoting script.
+- `polypulse_lite.py` reads top-level token prices and reward parameters from `sampling-simplified-markets`; it does not fetch full Level-2 orderbook resting depth, compute two-sided midpoint-shift penalties, or sign/place orders.
+- Bug reports and questions are tracked via GitHub Issues on `devtino2605/polypulse-clob-scanner`.
+
+## License & optional Pro companion
+
+`polypulse_lite.py`, `tests/test_polypulse_lite.py`, and `docs/index.html` are standalone open-source tools released under the [MIT License](LICENSE). A separate commercial bundle (PolyPulse Pro, $9.90 USDC on IndieForge) provides a Level-2 shifted-midpoint depth scorer and local EIP-712 quoting script, and is not required to run this repository.

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Polymarket CLOB Liquidity-Reward Calculator</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#c9d1d9; --head:#f0f6fc; --sub:#8b949e; --ok:#3fb950; --link:#58a6ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; font-size:14px; line-height:1.55; padding:28px 18px 64px; }
+  .wrap { max-width:920px; margin:0 auto; }
+  header { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:22px; }
+  h1 { font-size:21px; font-weight:600; color:var(--head); }
+  .sub { color:var(--sub); margin-top:5px; max-width:680px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; }
+  h2 { font-size:15px; font-weight:600; color:var(--head); margin-bottom:12px; }
+  label { display:block; font-size:12px; color:var(--sub); margin-top:10px; margin-bottom:4px; }
+  input, select { width:100%; padding:8px 10px; background:var(--bg); color:var(--head); border:1px solid var(--line); border-radius:6px; font-size:13px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .kpi { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px; }
+  .stat { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+  .stat .k { font-size:11px; color:var(--sub); }
+  .stat .v { font-size:17px; font-weight:600; color:var(--head); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; margin-top:2px; }
+  .stat .v.ok { color:var(--ok); }
+  .note { font-size:12px; color:var(--sub); margin-top:14px; }
+  .note a { color:var(--link); text-decoration:none; }
+  .note a:hover { text-decoration:underline; }
+  .panel { margin-top:22px; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; margin-top:8px; }
+  th, td { padding:8px 10px; border-bottom:1px solid #21262d; text-align:left; }
+  th { color:var(--sub); font-weight:500; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  tr.pick:hover { background:#1f242c; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Polymarket CLOB Liquidity-Reward Calculator</h1>
+    <p class="sub">Estimate daily quadratic maker-reward yield on Polymarket CLOB pools (0% maker fee, daily midnight UTC pUSD distribution). Click any live pool below to load its parameters.</p>
+  </header>
+
+  <div class="grid">
+    <div class="box">
+      <h2>Pool &amp; Quote Parameters</h2>
+      <label for="pool">Daily Reward Pool ($ USD)</label>
+      <input id="pool" type="number" step="1" min="1" value="40">
+      <label for="maxSpread">Market Max Spread v (cents)</label>
+      <input id="maxSpread" type="number" step="0.1" min="0.5" value="6.5">
+      <label for="mySpread">Your Distance From Midpoint s (cents)</label>
+      <input id="mySpread" type="number" step="0.1" min="0.1" value="1.5">
+      <label for="capital">Your Quoted Capital ($ USD)</label>
+      <input id="capital" type="number" step="1" min="1" value="25">
+      <label for="compDepth">Competing Effective Q-Depth ($ USD)</label>
+      <input id="compDepth" type="number" step="10" min="0" value="400">
+      <label for="sides">Quoting Mode</label>
+      <select id="sides">
+        <option value="2">Two-sided (full quadratic weight)</option>
+        <option value="1">One-sided (1/3 penalty when mid in [0.10, 0.90])</option>
+      </select>
+    </div>
+
+    <div class="box">
+      <h2>Estimated Yield</h2>
+      <div class="kpi">
+        <div class="stat"><div class="k">Spread Factor ((v-s)/v)^2</div><div class="v" id="outFactor">-</div></div>
+        <div class="stat"><div class="k">Your Effective Q</div><div class="v" id="outQ">-</div></div>
+        <div class="stat"><div class="k">Pool Share</div><div class="v" id="outShare">-</div></div>
+        <div class="stat"><div class="k">Est. Daily Reward</div><div class="v ok" id="outDaily">-</div></div>
+        <div class="stat"><div class="k">Est. 30-Day Yield</div><div class="v" id="outMonthly">-</div></div>
+        <div class="stat"><div class="k">Implied APR</div><div class="v" id="outApr">-</div></div>
+      </div>
+      <p class="note">
+        Model follows the quadratic scoring rule <code>S = ((v - s) / v)^2 * size</code> with a 3x penalty on single-sided quotes in mid-range markets. Real payouts vary as competing depth shifts.
+      </p>
+      <p class="note">
+        CLI source: <a href="https://github.com/devtino2605/polypulse-clob-scanner">polypulse-clob-scanner</a>.
+        Need L2 orderbook scoring, shifted-midpoint math, velocity cancel guard, and an EIP-712 maker runner? See <a href="https://indieforge-store.hoaicoder0503.workers.dev">PolyPulse Pro ($9.90 USDC)</a> or the <a href="https://indieforge-store.hoaicoder0503.workers.dev">Complete Bundle ($29.00)</a>.
+      </p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Live Low-Capital Polymarket Pools (60s Cache)</h2>
+    <table>
+      <thead><tr><th>Condition ID</th><th>Daily Pool</th><th>Min Size</th><th>Max Spread</th><th>1-Side Min</th><th>2-Side Min</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" style="color:var(--sub)">Loading live pools...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const ids = ['pool','maxSpread','mySpread','capital','compDepth','sides'];
+function recalc() {
+  const pool = Math.max(0, parseFloat(document.getElementById('pool').value) || 0);
+  const v = Math.max(0.1, parseFloat(document.getElementById('maxSpread').value) || 0.1);
+  const s = Math.max(0, parseFloat(document.getElementById('mySpread').value) || 0);
+  const cap = Math.max(0, parseFloat(document.getElementById('capital').value) || 0);
+  const comp = Math.max(0, parseFloat(document.getElementById('compDepth').value) || 0);
+  const sides = document.getElementById('sides').value;
+  const factor = s >= v ? 0 : Math.pow((v - s) / v, 2);
+  let effQ = factor * cap;
+  if (sides === '1') effQ = effQ / 3;
+  const share = (effQ + comp) > 0 ? effQ / (effQ + comp) : 0;
+  const daily = pool * share;
+  const monthly = daily * 30;
+  const apr = cap > 0 ? (daily * 365 / cap) * 100 : 0;
+  document.getElementById('outFactor').textContent = factor.toFixed(3);
+  document.getElementById('outQ').textContent = '$' + effQ.toFixed(2);
+  document.getElementById('outShare').textContent = (share * 100).toFixed(2) + '%';
+  document.getElementById('outDaily').textContent = '$' + daily.toFixed(3) + '/day';
+  document.getElementById('outMonthly').textContent = '$' + monthly.toFixed(2);
+  document.getElementById('outApr').textContent = apr.toFixed(0) + '%';
+}
+ids.forEach(id => document.getElementById(id).addEventListener('input', recalc));
+recalc();
+
+fetch('https://indieforge-store.hoaicoder0503.workers.dev/api/polypulse-live')
+  .then(r => r.json())
+  .then(js => {
+    const tb = document.getElementById('rows');
+    if (!js.rows || !js.rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" style="color:var(--sub)">No pools returned.</td></tr>';
+      return;
+    }
+    tb.innerHTML = '';
+    js.rows.forEach(x => {
+      const tr = document.createElement('tr');
+      tr.className = 'pick';
+      tr.innerHTML =
+        '<td>' + x.condition_id + '</td>' +
+        '<td style="color:#3fb950">$' + x.daily_pool_usd + '/day</td>' +
+        '<td>' + x.min_shares + ' sh</td>' +
+        '<td>' + x.max_spread_cents + 'c</td>' +
+        '<td>$' + x.one_side_min_usd + '</td>' +
+        '<td>$' + x.two_side_min_usd + '</td>';
+      tr.addEventListener('click', () => {
+        document.getElementById('pool').value = x.daily_pool_usd;
+        document.getElementById('maxSpread').value = x.max_spread_cents;
+        document.getElementById('mySpread').value = Math.max(0.5, +(x.max_spread_cents * 0.25).toFixed(1));
+        document.getElementById('capital').value = Math.max(10, Math.ceil(x.two_side_min_usd));
+        recalc();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      tb.appendChild(tr);
+    });
+  })
+  .catch(() => {
+    document.getElementById('rows').innerHTML = '<tr><td colspan="6" style="color:var(--sub)">Feed unavailable right now.</td></tr>';
+  });
+</script>
+</body>
+</html>

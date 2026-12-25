@@ -47,4 +47,7 @@ A static client-side quadratic reward estimator is published from `docs/index.ht
 
 ## License & optional Pro companion
 
-`polypulse_lite.py`, `tests/test_polypulse_lite.py`, and `docs/index.html` are standalone open-source tools released under the [MIT License](LICENSE). A separate commercial bundle (PolyPulse Pro, $9.90 USDC on IndieForge) provides a Level-2 shifted-midpoint depth scorer and local EIP-712 quoting script, and is not required to run this repository.
+`polypulse_lite.py`, `tests/test_polypulse_lite.py`, and `docs/index.html` are standalone open-source tools released under the [MIT License](LICENSE). An optional commercial companion bundle (**PolyPulse Pro**) adds a Level-2 shifted-midpoint depth scorer and local EIP-712 quoting script (not required to run this repository):
+
+- **Instant On-Chain Checkout (Base / Polygon / Arbitrum USDC — $11.40):** [IndieForge Store](https://indieforge-store.hoaicoder0503.workers.dev)
+- **Direct 1-Click PayPal USD Checkout (`hoaicalm@gmail.com` — $11.40 USD):** [Pay via PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=hoaicalm%40gmail.com&item_name=PolyPulse+Pro+-+Polymarket+CLOB+Depth+Scorer+%26+Quoter&amount=11.40&currency_code=USD)
